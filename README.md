@@ -246,12 +246,33 @@ También puedes importar los JSON de `workflows/` desde el editor de n8n y asign
 
 ## Capturas
 
-| | |
-|---|---|
-| Workflow principal en n8n | ![Workflow](docs/screenshots/workflow-analizador.png) |
-| Alerta de riesgo alto en Telegram | ![Alerta](docs/screenshots/alerta-telegram.png) |
-| Registro en Google Sheets | ![Sheets](docs/screenshots/google-sheets.png) |
-| Detalle de una ejecución (E16, *prompt injection*) | ![Ejecución](docs/screenshots/ejecucion-e16.png) |
+**Workflow principal completo** (25 nodos)
+
+![Workflow completo](docs/screenshots/workflow-analizador.png)
+
+**1. Entrada, validación, IoCs, reglas y selección de modo**
+
+![Entrada y reglas](docs/screenshots/workflow-1-entrada-reglas.png)
+
+**2. VirusTotal (rama consultada/no consultada + Merge) y cadena de IA** (Gemini y Structured Output Parser conectados como sub-nodos)
+
+![VirusTotal e IA](docs/screenshots/workflow-2-virustotal-ia.png)
+
+**3. Salidas: respuesta, alerta condicional y registro**
+
+![Salidas](docs/screenshots/workflow-3-salidas.png)
+
+**Ejecución real de E16 en modo híbrido** (ruta recorrida y número de items por conexión)
+
+![Ejecución E16](docs/screenshots/ejecucion-e16.png)
+
+**Alerta de riesgo alto en Telegram**: dominios desactivados (`[.]`) y HTML escapado
+
+![Alerta Telegram](docs/screenshots/alerta-telegram.png)
+
+**Registro en Google Sheets**: la fila `FORMULA-1` muestra un intento de *formula injection* guardado como texto plano
+
+![Google Sheets](docs/screenshots/google-sheets.png)
 
 ---
 
