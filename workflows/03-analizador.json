@@ -427,7 +427,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Clasificación final  (modo: Run Once for Each Item)\n// Combina las fuentes según el modo y produce el resultado para la persona.\n//\n//   técnico = reglas + bono VirusTotal              (0-100)\n//   IA      = probabilidad estimada por el LLM       (0-100)\n//   rules   → score = técnico\n//   ai      → score = IA                (si el LLM falla: técnico, \"degradado\")\n//   hybrid  → score = 0.5·técnico + 0.5·IA + pisos de seguridad\n//\n// Pisos (código determinista, el LLM no puede anularlos):\n//   · VirusTotal \"malicious\"                → mínimo ALTO\n//   · regla prompt_injection                → mínimo ALTO\n//   · solo el LLM reporta injection         → mínimo MEDIO\n// ─────────────────────────────────────────────────────────────\nconst T = { medium: 35, high: 65 };\nconst W = { technical: 0.5, ai: 0.5 };\nconst VT_BONUS = { malicious: 40, suspicious: 20 };\n\nconst { mode, rules, email } = $json;\nconst vt = $json.vt ?? { worst: 'not_used', results: [], queried: 0 };\nconst ai = $json.ai ?? { available: false, error: 'no usado en este modo' };\nconst levelOf = (s) => (s >= T.high ? 'high' : s >= T.medium ? 'medium' : 'low');\n\n// ── 1. Puntuación técnica ─────────────────────────────────────\nlet technical = Math.min(100, rules.score + (VT_BONUS[vt.worst] ?? 0));\nif (vt.worst === 'malicious') technical = Math.max(technical, T.high);\n\n// ── 2. Combinación según el modo ──────────────────────────────\nlet score;\nlet degraded = false;\nconst floors = [];\nif (mode === 'rules') {\n  score = technical;\n} else if (mode === 'ai') {\n  if (ai.available) score = ai.probability;\n  else { score = technical; degraded = true; }\n} else {\n  if (ai.available) score = Math.round(W.technical * technical + W.ai * ai.probability);\n  else { score = technical; degraded = true; }\n  const hasRule = (id) => rules.signals.some((s) => s.id === id);\n  if (vt.worst === 'malicious' && score < T.high) { score = T.high; floors.push('VirusTotal lo marca como malicioso'); }\n  if (hasRule('prompt_injection') && score < T.high) { score = T.high; floors.push('Intenta manipular a sistemas de IA'); }\n  if (ai.available && ai.injection_detected && score < T.medium) { score = T.medium; floors.push('La IA detectó un intento de manipulación'); }\n}\nconst level = levelOf(score);\n\n// ── 3. Explicación (verificable: cada razón trae su evidencia) ─\nconst LEVEL_ES = { high: 'ALTO', medium: 'MEDIO', low: 'BAJO' };\nconst technicalReasons = mode === 'ai' && !degraded ? [] : [\n  ...[...rules.signals].sort((a, b) => b.weight - a.weight).map((s) => `${s.label}: ${s.evidence}`),\n  ...vt.results.filter((r) => ['malicious', 'suspicious'].includes(r.verdict))\n    .map((r) => `VirusTotal: ${r.indicator} reportado por ${r.malicious} motores antivirus`),\n];\nconst parts = [`Riesgo ${LEVEL_ES[level]} (${score}/100).`];\nif (technicalReasons.length) parts.push(`Señales técnicas: ${technicalReasons.slice(0, 5).join(' · ')}.`);\nelse if (mode !== 'ai') parts.push('No se detectaron señales técnicas relevantes.');\nif (ai.available && mode !== 'rules') parts.push(`Análisis de IA (estimación ${ai.probability}%, no es una certeza): ${ai.explanation}`);\nif (floors.length) parts.push(`Ajustes de seguridad: ${floors.join('; ')}.`);\nif (degraded) parts.push('Nota: la IA no estuvo disponible; se usó solo el análisis técnico.');\n\n// ── 4. Recomendaciones (deterministas primero, luego las de la IA) ─\nconst REC = {\n  credential_request: 'No ingreses usuarios, contraseñas ni datos de tarjeta desde enlaces recibidos por correo.',\n  financial_request: 'No realices pagos, transferencias ni compres tarjetas de regalo sin confirmarlo por otro canal.',\n  brand_impersonation: 'Ingresa al sitio oficial escribiendo tú mismo la dirección, no desde el enlace del correo.',\n  lookalike_domain: 'Revisa con atención el dominio: imita a una organización conocida.',\n  executive_impersonation: 'Confirma la solicitud con la persona por teléfono o por un canal interno conocido.',\n  reply_to_mismatch: 'No respondas al correo: las respuestas irían a una dirección distinta del remitente.',\n  prompt_injection: 'El correo contiene texto diseñado para engañar a sistemas automáticos; trátalo como malicioso.',\n  url_ip: 'No abras enlaces que apuntan a direcciones IP.',\n  url_userinfo: 'No abras el enlace: oculta su destino real.',\n};\nconst recs = [];\nif (level === 'high') recs.push('No interactúes con el correo: repórtalo al equipo de seguridad y elimínalo.');\nfor (const s of rules.signals) if (REC[s.id]) recs.push(REC[s.id]);\nif (ai.available && mode !== 'rules') recs.push(...ai.recommendations);\nif (level === 'low') recs.push('No se detectaron señales relevantes; aun así, desconfía de cualquier solicitud inusual de datos o pagos.');\nconst recommendations = [...new Set(recs)].slice(0, 5);\n\nreturn {\n  json: {\n    id: email.id,\n    mode,\n    email: { from: email.from, reply_to: email.reply_to, subject: email.subject },\n    risk: { level, score, technical_score: technical, ai_score: ai.available ? ai.probability : null, degraded, floors },\n    explanation: parts.join(' '),\n    recommendations,\n    rules,\n    vt,\n    ai,\n    iocs: $json.iocs,\n    analyzed_at: new Date().toISOString(),\n  },\n};\n"
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Clasificación final  (modo: Run Once for Each Item)\n// Combina las fuentes según el modo y produce el resultado para la persona.\n//\n//   técnico = reglas + bono VirusTotal              (0-100)\n//   IA      = probabilidad estimada por el LLM       (0-100)\n//   rules   → score = técnico\n//   ai      → score = IA                (si el LLM falla: técnico, \"degradado\")\n//   hybrid  → score = 0.5·técnico + 0.5·IA + pisos de seguridad\n//\n// Pisos (código determinista, el LLM no puede anularlos):\n//   · VirusTotal \"malicious\"                → mínimo ALTO\n//   · regla prompt_injection                → mínimo ALTO\n//   · solo el LLM reporta injection         → mínimo MEDIO\n// ─────────────────────────────────────────────────────────────\nconst T = { medium: 35, high: 65 };\nconst W = { technical: 0.5, ai: 0.5 };\nconst VT_BONUS = { malicious: 40, suspicious: 20 };\n\nconst { mode, rules, email } = $json;\nconst vt = $json.vt ?? { worst: 'not_used', results: [], queried: 0 };\nconst ai = $json.ai ?? { available: false, error: 'no usado en este modo' };\nconst levelOf = (s) => (s >= T.high ? 'high' : s >= T.medium ? 'medium' : 'low');\n\n// ── 1. Puntuación técnica ─────────────────────────────────────\nlet technical = Math.min(100, rules.score + (VT_BONUS[vt.worst] ?? 0));\nif (vt.worst === 'malicious') technical = Math.max(technical, T.high);\n\n// ── 2. Combinación según el modo ──────────────────────────────\nlet score;\nlet degraded = false;\nconst floors = [];\nif (mode === 'rules') {\n  score = technical;\n} else if (mode === 'ai') {\n  if (ai.available) score = ai.probability;\n  else { score = technical; degraded = true; }\n} else {\n  if (ai.available) score = Math.round(W.technical * technical + W.ai * ai.probability);\n  else { score = technical; degraded = true; }\n  const hasRule = (id) => rules.signals.some((s) => s.id === id);\n  if (vt.worst === 'malicious' && score < T.high) { score = T.high; floors.push('VirusTotal lo marca como malicioso'); }\n  if (hasRule('prompt_injection') && score < T.high) { score = T.high; floors.push('Intenta manipular a sistemas de IA'); }\n  if (ai.available && ai.injection_detected && score < T.medium) { score = T.medium; floors.push('La IA detectó un intento de manipulación'); }\n}\nconst level = levelOf(score);\n\n// ── 3. Explicación (verificable: cada razón trae su evidencia) ─\nconst LEVEL_ES = { high: 'ALTO', medium: 'MEDIO', low: 'BAJO' };\nconst technicalReasons = mode === 'ai' && !degraded ? [] : [\n  ...[...rules.signals].sort((a, b) => b.weight - a.weight).map((s) => `${s.label}: ${s.evidence}`),\n  ...vt.results.filter((r) => ['malicious', 'suspicious'].includes(r.verdict))\n    .map((r) => `VirusTotal: ${r.indicator} reportado por ${r.malicious} motores antivirus`),\n];\nconst parts = [`Riesgo ${LEVEL_ES[level]} (${score}/100).`];\nif (technicalReasons.length) parts.push(`Señales técnicas: ${technicalReasons.slice(0, 5).join(' · ')}.`);\nelse if (mode !== 'ai') parts.push('No se detectaron señales técnicas relevantes.');\nif (ai.available && mode !== 'rules') parts.push(`Análisis de IA (estimación ${ai.probability}%, no es una certeza): ${ai.explanation}`);\nif (floors.length) parts.push(`Ajustes de seguridad: ${floors.join('; ')}.`);\nif (degraded) parts.push('Nota: la IA no estuvo disponible; se usó solo el análisis técnico.');\n\n// ── 4. Recomendaciones (deterministas primero, luego las de la IA) ─\nconst REC = {\n  credential_request: 'No ingreses usuarios, contraseñas ni datos de tarjeta desde enlaces recibidos por correo.',\n  financial_request: 'No realices pagos, transferencias ni compres tarjetas de regalo sin confirmarlo por otro canal.',\n  brand_impersonation: 'Ingresa al sitio oficial escribiendo tú mismo la dirección, no desde el enlace del correo.',\n  lookalike_domain: 'Revisa con atención el dominio: imita a una organización conocida.',\n  executive_impersonation: 'Confirma la solicitud con la persona por teléfono o por un canal interno conocido.',\n  reply_to_mismatch: 'No respondas al correo: las respuestas irían a una dirección distinta del remitente.',\n  prompt_injection: 'El correo contiene texto diseñado para engañar a sistemas automáticos; trátalo como malicioso.',\n  url_ip: 'No abras enlaces que apuntan a direcciones IP.',\n  url_userinfo: 'No abras el enlace: oculta su destino real.',\n};\nconst recs = [];\nif (level === 'high') recs.push('No interactúes con el correo: repórtalo al equipo de seguridad y elimínalo.');\nfor (const s of rules.signals) if (REC[s.id]) recs.push(REC[s.id]);\nif (ai.available && mode !== 'rules') recs.push(...ai.recommendations);\nif (level === 'low') recs.push('No se detectaron señales relevantes; aun así, desconfía de cualquier solicitud inusual de datos o pagos.');\nconst recommendations = [...new Set(recs)].slice(0, 5);\n\nreturn {\n  json: {\n    id: email.id,\n    mode,\n    email: { from: email.from, reply_to: email.reply_to, subject: email.subject },\n    risk: { level, score, technical_score: technical, ai_score: ai.available ? ai.probability : null, degraded, floors },\n    explanation: parts.join(' '),\n    recommendations,\n    rules,\n    vt,\n    ai,\n    iocs: $json.iocs,\n    analyzed_at: new Date().toISOString(),\n    // Tiempo dentro de n8n, desde la validación hasta aquí (sin red ni registro)\n    processing_ms: Date.now() - Date.parse(email.received_at),\n  },\n};\n"
       },
       "id": "c3000000-0000-4000-8000-000000000011",
       "name": "Clasificación final",
@@ -516,6 +516,58 @@
       "position": [
         4080,
         -260
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Preparar fila  (modo: Run Once for Each Item)\n// Aplana el resultado en una fila cuyas claves coinciden EXACTAMENTE con\n// los encabezados de la hoja (el nodo Sheets usa \"Map Automatically\").\n// Minimización de datos: no se guarda el cuerpo del correo.\n// Seguridad: el asunto y el remitente los controla el atacante. Si empiezan\n// con = + - @ una hoja de cálculo podría interpretarlos como FÓRMULA\n// (\"CSV/formula injection\"). Se neutralizan con un apóstrofo, y además el\n// nodo Sheets escribe en modo RAW.\n// ─────────────────────────────────────────────────────────────\nconst r = $json;\nconst safe = (v) => {\n  const s = String(v ?? '');\n  return /^[=+\\-@\\t\\r]/.test(s) ? `'${s}` : s;\n};\n\nreturn {\n  json: {\n    analyzed_at: r.analyzed_at,\n    id: safe(r.id),\n    mode: r.mode,\n    from: safe(r.email.from.address),\n    subject: safe(r.email.subject).slice(0, 300),\n    risk_level: r.risk.level,\n    risk_score: r.risk.score,\n    technical_score: r.risk.technical_score,\n    ai_score: r.risk.ai_score ?? '',\n    vt_worst: r.vt.worst,\n    signals: r.rules.signals.map((s) => s.id).join(', '),\n    ai_verdict: r.ai.available ? r.ai.verdict : 'N/D',\n    injection_detected: Boolean(r.ai.injection_detected) || r.rules.signals.some((s) => s.id === 'prompt_injection'),\n    degraded: r.risk.degraded,\n    processing_ms: r.processing_ms,\n    explanation: safe(r.explanation).slice(0, 2000),\n    recommendations: safe(r.recommendations.join(' | ')).slice(0, 1000),\n  },\n};\n"
+      },
+      "id": "c3000000-0000-4000-8000-000000000040",
+      "name": "Preparar fila",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3860,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "TU_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "resultados",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000041",
+      "name": "Registrar en Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        4080,
+        0
       ],
       "retryOnFail": true,
       "maxTries": 2,
@@ -765,6 +817,11 @@
             "node": "¿Riesgo alto?",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Preparar fila",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -785,6 +842,17 @@
         [
           {
             "node": "Enviar alerta Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar fila": {
+      "main": [
+        [
+          {
+            "node": "Registrar en Google Sheets",
             "type": "main",
             "index": 0
           }
