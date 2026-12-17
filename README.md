@@ -152,7 +152,7 @@ flowchart LR
 ### Protocolo
 - **Dataset:** 30 correos sintéticos: 12 legítimos, 6 grises (legítimos con rasgos sospechosos) y 12 phishing. Ver [`dataset/README.md`](dataset/README.md).
 - **Separación:** `dev` (12) para ajustar reglas, pesos y prompt; `test` (18) usado **una sola vez**, al final.
-- **Definiciones fijadas antes de ejecutar test** (commit `6284a38`): positivo = phishing; los grises son negativos; predicción positiva = riesgo ALTO.
+- **Definiciones fijadas antes de ejecutar test** (commit `b5c62e5`): positivo = phishing; los grises son negativos; predicción positiva = riesgo ALTO.
 - **Intervalos de confianza:** Wilson 95 %.
 
 ### Set de test (18 correos: 7 phishing, 11 negativos)
