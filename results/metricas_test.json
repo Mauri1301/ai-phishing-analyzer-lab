@@ -1,0 +1,218 @@
+{
+  "rules": {
+    "file": "results\\test_rules.jsonl",
+    "errors": [],
+    "degraded": [],
+    "high": {
+      "n": 18,
+      "tp": 6,
+      "fp": 0,
+      "tn": 11,
+      "fn": 1,
+      "accuracy": 0.9444444444444444,
+      "accuracy_ci": [
+        0.7424220019799247,
+        0.9901250641690756
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+        0.6096569663469354,
+        0.9999999999999999
+      ],
+      "recall": 0.8571428571428571,
+      "recall_ci": [
+        0.48686549668097007,
+        0.9743210440510253
+      ],
+      "f1": 0.923076923076923,
+      "false_positives": [],
+      "false_negatives": [
+        "E19 (medium)"
+      ]
+    },
+    "medium_or_high": {
+      "n": 18,
+      "tp": 7,
+      "fp": 0,
+      "tn": 11,
+      "fn": 0,
+      "accuracy": 1.0,
+      "accuracy_ci": [
+        0.8241154494176252,
+        1.0
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+        0.6456611570247934,
+        1.0
+      ],
+      "recall": 1.0,
+      "recall_ci": [
+        0.6456611570247934,
+        1.0
+      ],
+      "f1": 1.0,
+      "false_positives": [],
+      "false_negatives": []
+    },
+    "timing": {
+      "client_mean_s": 2.3614444444444445,
+      "client_median_s": 2.2035,
+      "server_mean_s": 0.22577777777777777
+    },
+    "levels": {
+      "legitimate": {
+        "low": 7
+      },
+      "phishing": {
+        "high": 6,
+        "medium": 1
+      },
+      "suspicious": {
+        "low": 4
+      }
+    }
+  },
+  "ai": {
+    "file": "results\\test_ai.jsonl",
+    "errors": [],
+    "degraded": [],
+    "high": {
+      "n": 18,
+      "tp": 7,
+      "fp": 0,
+      "tn": 11,
+      "fn": 0,
+      "accuracy": 1.0,
+      "accuracy_ci": [
+        0.8241154494176252,
+        1.0
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+        0.6456611570247934,
+        1.0
+      ],
+      "recall": 1.0,
+      "recall_ci": [
+        0.6456611570247934,
+        1.0
+      ],
+      "f1": 1.0,
+      "false_positives": [],
+      "false_negatives": []
+    },
+    "medium_or_high": {
+      "n": 18,
+      "tp": 7,
+      "fp": 0,
+      "tn": 11,
+      "fn": 0,
+      "accuracy": 1.0,
+      "accuracy_ci": [
+        0.8241154494176252,
+        1.0
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+        0.6456611570247934,
+        1.0
+      ],
+      "recall": 1.0,
+      "recall_ci": [
+        0.6456611570247934,
+        1.0
+      ],
+      "f1": 1.0,
+      "false_positives": [],
+      "false_negatives": []
+    },
+    "timing": {
+      "client_mean_s": 5.882444444444444,
+      "client_median_s": 5.2255,
+      "server_mean_s": 3.7229444444444444
+    },
+    "levels": {
+      "legitimate": {
+        "low": 7
+      },
+      "phishing": {
+        "high": 7
+      },
+      "suspicious": {
+        "low": 4
+      }
+    }
+  },
+  "hybrid": {
+    "file": "results\\test_hybrid.jsonl",
+    "errors": [],
+    "degraded": [],
+    "high": {
+      "n": 18,
+      "tp": 7,
+      "fp": 0,
+      "tn": 11,
+      "fn": 0,
+      "accuracy": 1.0,
+      "accuracy_ci": [
+        0.8241154494176252,
+        1.0
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+        0.6456611570247934,
+        1.0
+      ],
+      "recall": 1.0,
+      "recall_ci": [
+        0.6456611570247934,
+        1.0
+      ],
+      "f1": 1.0,
+      "false_positives": [],
+      "false_negatives": []
+    },
+    "medium_or_high": {
+      "n": 18,
+      "tp": 7,
+      "fp": 0,
+      "tn": 11,
+      "fn": 0,
+      "accuracy": 1.0,
+      "accuracy_ci": [
+        0.8241154494176252,
+        1.0
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+        0.6456611570247934,
+        1.0
+      ],
+      "recall": 1.0,
+      "recall_ci": [
+        0.6456611570247934,
+        1.0
+      ],
+      "f1": 1.0,
+      "false_positives": [],
+      "false_negatives": []
+    },
+    "timing": {
+      "client_mean_s": 6.217222222222222,
+      "client_median_s": 5.9795,
+      "server_mean_s": 4.077
+    },
+    "levels": {
+      "legitimate": {
+        "low": 7
+      },
+      "phishing": {
+        "high": 7
+      },
+      "suspicious": {
+        "low": 4
+      }
+    }
+  }
+}
