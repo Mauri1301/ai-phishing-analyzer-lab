@@ -1,0 +1,38 @@
+{
+  "id": "PhLab02HolaWhk0",
+  "name": "02 - Hola Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hola",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b2e1d7e3-2222-4d2b-8b02-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "b2e1d7e3-2222-4d2b-8b02-0000000000aa"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"recibido\": true, \"asunto\": $json.body.subject, \"hora\": $now.toISO() } }}",
+        "options": {}
+      },
+      "id": "b2e1d7e3-2222-4d2b-8b02-000000000002",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [240, 0]
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "active": false
+}

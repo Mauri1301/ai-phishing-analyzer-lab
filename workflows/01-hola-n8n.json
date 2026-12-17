@@ -1,0 +1,57 @@
+{
+  "id": "PhLab01HolaN8n0",
+  "name": "01 - Hola n8n",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1f0c6d2-1111-4c1a-9a01-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "f-001", "name": "from", "value": "soporte@banco-seguro.test", "type": "string" },
+            { "id": "f-002", "name": "subject", "value": "URGENTE: verifique su cuenta", "type": "string" },
+            { "id": "f-003", "name": "body", "value": "Su cuenta será bloqueada en 24 horas. Ingrese aquí: http://banco-seguro.test/login", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1f0c6d2-1111-4c1a-9a01-000000000002",
+      "name": "Correo de prueba",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "e-001", "name": "asunto_mayus", "value": "={{ $json.subject.toUpperCase() }}", "type": "string" },
+            { "id": "e-002", "name": "dominio_remitente", "value": "={{ $json.from.split('@')[1] }}", "type": "string" },
+            { "id": "e-003", "name": "tiene_urgencia", "value": "={{ /urgente|bloquead/i.test($json.subject + ' ' + $json.body) }}", "type": "boolean" },
+            { "id": "e-004", "name": "largo_cuerpo", "value": "={{ $json.body.length }}", "type": "number" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a1f0c6d2-1111-4c1a-9a01-000000000003",
+      "name": "Practicar expresiones",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 0]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": { "main": [[{ "node": "Correo de prueba", "type": "main", "index": 0 }]] },
+    "Correo de prueba": { "main": [[{ "node": "Practicar expresiones", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "active": false
+}

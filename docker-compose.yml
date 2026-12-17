@@ -1,0 +1,28 @@
+# AI Phishing Analyzer Lab - n8n local (Community Edition, self-hosted)
+# Uso:  docker compose up -d      |   docker compose logs -f n8n   |   docker compose down
+services:
+  n8n:
+    image: n8nio/n8n:${N8N_VERSION:?Define N8N_VERSION en .env}
+    container_name: n8n-phishing-lab
+    restart: unless-stopped
+    ports:
+      # Solo escucha en localhost: el laboratorio no queda expuesto a tu red local.
+      - "127.0.0.1:5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=${TIMEZONE}
+      - TZ=${TIMEZONE}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?Define N8N_ENCRYPTION_KEY en .env}
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - N8N_WEBHOOK_URL=http://localhost:5678/
+      # Conservar ejecuciones 14 días (336 h) para revisar y depurar resultados.
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=336
+    volumes:
+      - n8n_data:/home/node/.n8n
+      # Carpeta compartida de solo lectura: el dataset es accesible desde n8n en /data/dataset
+      - ./dataset:/data/dataset:ro
+
+volumes:
+  n8n_data:

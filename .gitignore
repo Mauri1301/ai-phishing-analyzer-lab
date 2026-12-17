@@ -1,0 +1,14 @@
+# Secretos
+.env
+*.key
+credentials*.json
+
+# Python
+__pycache__/
+.venv/
+*.pyc
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.vscode/
