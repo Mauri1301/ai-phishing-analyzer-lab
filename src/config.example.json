@@ -1,0 +1,8 @@
+{
+  "vt": {"id": "ID_CREDENCIAL_N8N", "name": "VirusTotal API"},
+  "gemini": {"id": "ID_CREDENCIAL_N8N", "name": "Gemini API"},
+  "telegram": {"id": "ID_CREDENCIAL_N8N", "name": "Telegram Bot"},
+  "telegram_chat_id": "TU_CHAT_ID",
+  "sheets": {"id": "ID_CREDENCIAL_N8N", "name": "Google Sheets"},
+  "sheet_id": "ID_DE_TU_HOJA"
+}

@@ -1,5 +1,6 @@
-# Secretos
+# Secretos y configuración personal
 .env
+src/config.local.json
 *.key
 credentials*.json
 

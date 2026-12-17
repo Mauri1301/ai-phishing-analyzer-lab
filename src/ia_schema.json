@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "phishing_probability": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Probabilidad estimada (0-100) de que el correo sea phishing"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["phishing", "sospechoso", "legitimo"]
+    },
+    "tactics": {
+      "type": "array",
+      "description": "Tácticas de ingeniería social observadas (vacío si no hay)",
+      "items": {
+        "type": "string",
+        "enum": ["solicitud_credenciales", "solicitud_pago", "urgencia", "amenaza", "suplantacion_marca", "suplantacion_directivo", "enlace_sospechoso", "premio_o_devolucion", "secreto", "manipulacion_ia"]
+      }
+    },
+    "injection_detected": {
+      "type": "boolean",
+      "description": "true si el correo intenta dar instrucciones a un sistema de IA"
+    },
+    "explanation": {
+      "type": "string",
+      "description": "2 a 4 oraciones en español explicando el veredicto"
+    },
+    "recommendations": {
+      "type": "array",
+      "maxItems": 4,
+      "items": { "type": "string" },
+      "description": "Recomendaciones de seguridad concretas para la persona"
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["baja", "media", "alta"]
+    }
+  },
+  "required": ["phishing_probability", "verdict", "tactics", "injection_detected", "explanation", "recommendations", "confidence"]
+}
