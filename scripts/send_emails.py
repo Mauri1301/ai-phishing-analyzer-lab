@@ -43,6 +43,8 @@ def main() -> int:
                     help="modo de análisis (se usará desde la Fase 3)")
     ap.add_argument("--out", type=pathlib.Path, default=None, help="guardar resultados en JSON Lines")
     ap.add_argument("--timeout", type=float, default=120)
+    ap.add_argument("--delay", type=float, default=0,
+                    help="segundos de espera entre correos (respeta el límite de 4 req/min de VirusTotal)")
     args = ap.parse_args()
 
     emails = json.loads(args.dataset.read_text(encoding="utf-8"))
@@ -53,7 +55,9 @@ def main() -> int:
 
     print(f"Enviando {len(emails)} correos a {url}\n")
     times = []
-    for e in emails:
+    for n, e in enumerate(emails):
+        if n and args.delay:
+            time.sleep(args.delay)
         payload = {k: e.get(k) for k in SENT_FIELDS}
         t0 = time.perf_counter()
         status, resp = post_json(url, payload, args.timeout)
@@ -63,7 +67,9 @@ def main() -> int:
         iocs = resp.get("iocs", {})
         summary = f"urls={iocs.get('url_count', '-')} dominios={[d['domain'] for d in iocs.get('domains', [])]}"
         if "risk" in resp:
-            summary = f"riesgo={resp['risk'].get('level')} score={resp['risk'].get('score')} | " + summary
+            signals = [s["id"] for s in resp.get("rules", {}).get("signals", [])]
+            vt = resp.get("vt", {}).get("worst", "-")
+            summary = f"riesgo={resp['risk'].get('level'):<6} score={resp['risk'].get('score'):>3} vt={vt} señales={signals}"
         print(f"[{e['id']}] HTTP {status} {elapsed:5.2f}s  real={e.get('label', '?'):<10} {summary}")
 
         if out_f:
