@@ -42,13 +42,19 @@ def main() -> int:
     ap.add_argument("--mode", choices=["rules", "ai", "hybrid"], default=None,
                     help="modo de análisis (se usará desde la Fase 3)")
     ap.add_argument("--out", type=pathlib.Path, default=None, help="guardar resultados en JSON Lines")
+    ap.add_argument("--no-notify", action="store_true", help="no enviar alertas de Telegram (evaluaciones)")
     ap.add_argument("--timeout", type=float, default=120)
     ap.add_argument("--delay", type=float, default=0,
                     help="segundos de espera entre correos (respeta el límite de 4 req/min de VirusTotal)")
     args = ap.parse_args()
 
     emails = json.loads(args.dataset.read_text(encoding="utf-8"))
-    url = args.url + (f"?mode={args.mode}" if args.mode else "")
+    params = []
+    if args.mode:
+        params.append(f"mode={args.mode}")
+    if args.no_notify:
+        params.append("notify=false")
+    url = args.url + ("?" + "&".join(params) if params else "")
     out_f = args.out.open("w", encoding="utf-8") if args.out else None
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

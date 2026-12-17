@@ -12,6 +12,8 @@ const errors = [];
 const MODES = ['rules', 'ai', 'hybrid'];
 const mode = ($json.query?.mode ?? 'hybrid').toLowerCase();
 if (!MODES.includes(mode)) errors.push(`Modo inválido "${mode}". Usa: ${MODES.join(', ')}`);
+// ?notify=false desactiva la alerta de Telegram (evaluaciones masivas)
+const notify = String($json.query?.notify ?? 'true').toLowerCase() !== 'false';
 const MAX_SUBJECT = 300;
 const MAX_BODY = 5000; // limita costo del LLM y superficie de prompt injection
 
@@ -73,6 +75,7 @@ return {
   json: {
     valid: true,
     mode,
+    notify,
     email: {
       id: asText(raw.id) || `adhoc-${Date.now()}`,
       from,

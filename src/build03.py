@@ -118,7 +118,8 @@ connections = {
 # solo se agregan si la credencial existe. La versión pública siempre los trae.
 if not cfg or "telegram" in cfg:
   nodes += [
-    if_node(30, "¿Riesgo alto?", "={{ $json.risk.level }}", STR_EQ, "high", [3640, -160]),
+    if_node(30, "¿Riesgo alto?", "={{ $json.risk.level === 'high' && $json.notify }}",
+            {"type": "boolean", "operation": "true", "singleValue": True}, "", [3640, -160]),
     code(31, "Formatear alerta", "alerta.js", [3860, -260]),
     {"parameters": {
         "chatId": cfg.get("telegram_chat_id", "TU_CHAT_ID"),

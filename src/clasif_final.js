@@ -82,6 +82,7 @@ return {
   json: {
     id: email.id,
     mode,
+    notify: $json.notify !== false,
     email: { from: email.from, reply_to: email.reply_to, subject: email.subject },
     risk: { level, score, technical_score: technical, ai_score: ai.available ? ai.probability : null, degraded, floors },
     explanation: parts.join(' '),
