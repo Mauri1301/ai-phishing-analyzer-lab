@@ -69,7 +69,10 @@ def main() -> int:
         if "risk" in resp:
             signals = [s["id"] for s in resp.get("rules", {}).get("signals", [])]
             vt = resp.get("vt", {}).get("worst", "-")
-            summary = f"riesgo={resp['risk'].get('level'):<6} score={resp['risk'].get('score'):>3} vt={vt} señales={signals}"
+            ai = resp.get("ai", {})
+            ai_txt = (f"ia={ai.get('probability'):>3}% {ai.get('verdict'):<10}" + (" INJ" if ai.get("injection_detected") else "    ")
+                      if ai.get("available") else f"ia=N/D ({str(ai.get('error', '-'))[:40]})" if ai else "")
+            summary = f"riesgo={resp['risk'].get('level'):<6} score={resp['risk'].get('score'):>3} {ai_txt} vt={vt} señales={signals}"
         print(f"[{e['id']}] HTTP {status} {elapsed:5.2f}s  real={e.get('label', '?'):<10} {summary}")
 
         if out_f:
