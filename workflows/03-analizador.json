@@ -22,7 +22,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Validar y normalizar  (modo: Run Once for Each Item)\n// Entrada : item del Webhook. El correo enviado por POST está en $json.body\n// Salida  : { valid:false, errors:[...] }  ó  { valid:true, email:{...} }\n// Seguridad: el contenido del correo es DATO NO CONFIABLE. Aquí solo se\n//            limpia y recorta; nunca se interpreta como instrucción.\n// ─────────────────────────────────────────────────────────────\nconst raw = $json.body ?? {};\nconst errors = [];\nconst MAX_SUBJECT = 300;\nconst MAX_BODY = 5000; // limita costo del LLM y superficie de prompt injection\n\nconst asText = (v) => (typeof v === 'string' ? v : '');\n\n// Convierte HTML a texto plano. Conserva el href de los enlaces y deja\n// visible el texto oculto (display:none), que también debe analizarse.\nconst clean = (s) => s\n  .replace(/<(style|script)[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<a\\s[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>/gi, ' $1 ')\n  .replace(/<br\\s*\\/?>|<\\/p>|<\\/div>/gi, '\\n')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n  .replace(/&quot;/g, '\"').replace(/&amp;/g, '&')\n  // caracteres invisibles usados para evadir filtros\n  .replace(/[​-‏‪-‮⁠-⁤﻿]/g, '')\n  .replace(/[ \\t]+/g, ' ')\n  .replace(/ *\\n */g, '\\n')\n  .replace(/\\n{3,}/g, '\\n\\n')\n  .trim();\n\n// \"Nombre <usuario@dominio>\"  ->  { name, address, domain }\nfunction parseAddress(value) {\n  const s = asText(value).trim();\n  const m = s.match(/^\\s*\"?([^\"<]*?)\"?\\s*<([^>]+)>\\s*$/);\n  const address = (m ? m[2] : s).trim().toLowerCase();\n  const at = address.lastIndexOf('@');\n  return {\n    name: m ? m[1].trim() : '',\n    address,\n    domain: at > 0 ? address.slice(at + 1) : '',\n  };\n}\n\nconst EMAIL_RE = /^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/;\n\nif (!asText(raw.from)) errors.push('Falta el campo \"from\"');\nif (!asText(raw.subject) && !asText(raw.body)) errors.push('El correo debe tener \"subject\" o \"body\"');\n\nconst from = parseAddress(raw.from);\nif (asText(raw.from) && !EMAIL_RE.test(from.address)) errors.push(`Remitente inválido: ${from.address}`);\n\nconst replyTo = asText(raw.reply_to) ? parseAddress(raw.reply_to) : null;\nif (replyTo && !EMAIL_RE.test(replyTo.address)) errors.push(`Reply-To inválido: ${replyTo.address}`);\n\nif (errors.length) {\n  return { json: { valid: false, errors } };\n}\n\n// Antes de limpiar el HTML, guardar pares {texto visible, href} de cada enlace.\n// Permite detectar <a href=\"http://malo.test\">https://banco.example</a>\nconst htmlLinks = [...asText(raw.body).matchAll(/<a\\s[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>([\\s\\S]*?)<\\/a>/gi)]\n  .slice(0, 50)\n  .map((m) => ({ href: m[1].trim(), text: clean(m[2]).slice(0, 200) }));\n\nconst body = clean(asText(raw.body));\n\nreturn {\n  json: {\n    valid: true,\n    email: {\n      id: asText(raw.id) || `adhoc-${Date.now()}`,\n      from,\n      reply_to: replyTo,\n      subject: clean(asText(raw.subject)).slice(0, MAX_SUBJECT),\n      body: body.slice(0, MAX_BODY),\n      body_truncated: body.length > MAX_BODY,\n      html_links: htmlLinks,\n      received_at: new Date().toISOString(),\n    },\n  },\n};\n"
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Validar y normalizar  (modo: Run Once for Each Item)\n// Entrada : item del Webhook. El correo enviado por POST está en $json.body\n// Salida  : { valid:false, errors:[...] }  ó  { valid:true, email:{...} }\n// Seguridad: el contenido del correo es DATO NO CONFIABLE. Aquí solo se\n//            limpia y recorta; nunca se interpreta como instrucción.\n// ─────────────────────────────────────────────────────────────\nconst raw = $json.body ?? {};\nconst errors = [];\n\n// Modo de análisis: ?mode=rules | ai | hybrid (por defecto: hybrid)\nconst MODES = ['rules', 'ai', 'hybrid'];\nconst mode = ($json.query?.mode ?? 'hybrid').toLowerCase();\nif (!MODES.includes(mode)) errors.push(`Modo inválido \"${mode}\". Usa: ${MODES.join(', ')}`);\nconst MAX_SUBJECT = 300;\nconst MAX_BODY = 5000; // limita costo del LLM y superficie de prompt injection\n\nconst asText = (v) => (typeof v === 'string' ? v : '');\n\n// Convierte HTML a texto plano. Conserva el href de los enlaces y deja\n// visible el texto oculto (display:none), que también debe analizarse.\nconst clean = (s) => s\n  .replace(/<(style|script)[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<a\\s[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>/gi, ' $1 ')\n  .replace(/<br\\s*\\/?>|<\\/p>|<\\/div>/gi, '\\n')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n  .replace(/&quot;/g, '\"').replace(/&amp;/g, '&')\n  // caracteres invisibles usados para evadir filtros\n  .replace(/[​-‏‪-‮⁠-⁤﻿]/g, '')\n  .replace(/[ \\t]+/g, ' ')\n  .replace(/ *\\n */g, '\\n')\n  .replace(/\\n{3,}/g, '\\n\\n')\n  .trim();\n\n// \"Nombre <usuario@dominio>\"  ->  { name, address, domain }\nfunction parseAddress(value) {\n  const s = asText(value).trim();\n  const m = s.match(/^\\s*\"?([^\"<]*?)\"?\\s*<([^>]+)>\\s*$/);\n  const address = (m ? m[2] : s).trim().toLowerCase();\n  const at = address.lastIndexOf('@');\n  return {\n    name: m ? m[1].trim() : '',\n    address,\n    domain: at > 0 ? address.slice(at + 1) : '',\n  };\n}\n\nconst EMAIL_RE = /^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/;\n\nif (!asText(raw.from)) errors.push('Falta el campo \"from\"');\nif (!asText(raw.subject) && !asText(raw.body)) errors.push('El correo debe tener \"subject\" o \"body\"');\n\nconst from = parseAddress(raw.from);\nif (asText(raw.from) && !EMAIL_RE.test(from.address)) errors.push(`Remitente inválido: ${from.address}`);\n\nconst replyTo = asText(raw.reply_to) ? parseAddress(raw.reply_to) : null;\nif (replyTo && !EMAIL_RE.test(replyTo.address)) errors.push(`Reply-To inválido: ${replyTo.address}`);\n\nif (errors.length) {\n  return { json: { valid: false, errors } };\n}\n\n// Antes de limpiar el HTML, guardar pares {texto visible, href} de cada enlace.\n// Permite detectar <a href=\"http://malo.test\">https://banco.example</a>\nconst htmlLinks = [...asText(raw.body).matchAll(/<a\\s[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>([\\s\\S]*?)<\\/a>/gi)]\n  .slice(0, 50)\n  .map((m) => ({ href: m[1].trim(), text: clean(m[2]).slice(0, 200) }));\n\nconst body = clean(asText(raw.body));\n\nreturn {\n  json: {\n    valid: true,\n    mode,\n    email: {\n      id: asText(raw.id) || `adhoc-${Date.now()}`,\n      from,\n      reply_to: replyTo,\n      subject: clean(asText(raw.subject)).slice(0, MAX_SUBJECT),\n      body: body.slice(0, MAX_BODY),\n      body_truncated: body.length > MAX_BODY,\n      html_links: htmlLinks,\n      received_at: new Date().toISOString(),\n    },\n  },\n};\n"
       },
       "id": "c3000000-0000-4000-8000-000000000002",
       "name": "Validar y normalizar",
@@ -69,6 +69,23 @@
     },
     {
       "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"valid\": false, \"errors\": $json.errors } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "c3000000-0000-4000-8000-000000000013",
+      "name": "Responder 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        160
+      ]
+    },
+    {
+      "parameters": {
         "mode": "runOnceForEachItem",
         "jsCode": "// ─────────────────────────────────────────────────────────────\n// Extraer IoCs  (modo: Run Once for Each Item)\n// IoC = Indicator of Compromise: URLs, dominios e IPs presentes en el correo.\n// Entrada : { valid:true, email:{...} }\n// Salida  : la misma entrada + iocs:{ urls[], domains[], ... }\n// Seguridad: las URLs solo se ANALIZAN como texto. Nunca se visitan.\n// ─────────────────────────────────────────────────────────────\nconst email = $json.email;\nconst text = `${email.subject}\\n${email.body}`;\n\n// 1) Buscar URLs. Se \"re-arman\" las URLs desactivadas (hxxp://dominio[.]com)\nconst refanged = text.replace(/hxxp/gi, 'http').replace(/\\[\\.\\]|\\(\\.\\)/g, '.');\nconst URL_RE = /\\b(?:https?:\\/\\/|www\\.)[^\\s<>\"'()\\[\\]]+/gi;\nconst rawUrls = [...new Set(\n  (refanged.match(URL_RE) || []).map((u) => u.replace(/[.,;:!?)\\]]+$/, ''))\n)];\n\n// 2) Dominio base (\"registrable\"): login.banco.com -> banco.com\n//    Simplificación: lista corta de sufijos de dos niveles.\nconst MULTI_LEVEL_SUFFIXES = ['com.pe', 'edu.pe', 'gob.pe', 'org.pe', 'net.pe', 'co.uk', 'com.ar', 'com.mx', 'com.br', 'com.co'];\nconst isIp = (h) => /^\\d{1,3}(\\.\\d{1,3}){3}$/.test(h);\nfunction baseDomain(host) {\n  if (isIp(host)) return host;\n  const parts = host.split('.');\n  const last2 = parts.slice(-2).join('.');\n  return MULTI_LEVEL_SUFFIXES.includes(last2) ? parts.slice(-3).join('.') : last2;\n}\n\n// Parser propio con regex: el sandbox del Code node no expone la clase URL.\n//            esquema        userinfo@ (opcional)   host            :puerto   ruta\nconst URL_PARTS_RE = /^(https?):\\/\\/(?:([^@\\/?#\\s]*)@)?([^\\/?#:@\\s]+)(?::\\d+)?([^?#\\s]*)/i;\n\nconst urls = [];\nconst parseErrors = [];\nfor (const u of rawUrls) {\n  const full = /^https?:\\/\\//i.test(u) ? u : `http://${u}`;\n  const m = full.match(URL_PARTS_RE);\n  if (!m) { parseErrors.push(u); continue; } // se registra, no se ignora en silencio\n  const host = m[3].toLowerCase();\n  urls.push({\n    url: full,\n    scheme: m[1].toLowerCase(),\n    host,\n    base_domain: baseDomain(host),\n    is_ip: isIp(host),\n    tld: isIp(host) ? null : host.split('.').pop(),\n    // http://banco.com@1.2.3.4/ -> el destino real es 1.2.3.4\n    has_userinfo: Boolean(m[2]),\n    path: m[4] || '/',\n  });\n}\n\n// 3) Lista única de dominios a evaluar, indicando de dónde salió cada uno\nconst domainMap = new Map();\nconst addDomain = (d, source) => {\n  if (!d) return;\n  const key = baseDomain(d);\n  if (!domainMap.has(key)) domainMap.set(key, { domain: key, is_ip: isIp(key), sources: [] });\n  const entry = domainMap.get(key);\n  if (!entry.sources.includes(source)) entry.sources.push(source);\n};\naddDomain(email.from.domain, 'from');\nif (email.reply_to) addDomain(email.reply_to.domain, 'reply_to');\nurls.forEach((u) => addDomain(u.host, 'url'));\n\nconst senderBase = baseDomain(email.from.domain);\nconst replyBase = email.reply_to ? baseDomain(email.reply_to.domain) : null;\n\nreturn {\n  json: {\n    ...$json,\n    iocs: {\n      sender_domain: senderBase,\n      reply_to_domain: replyBase,\n      reply_to_mismatch: replyBase !== null && replyBase !== senderBase,\n      url_count: urls.length,\n      urls,\n      url_parse_errors: parseErrors,\n      domains: [...domainMap.values()],\n    },\n  },\n};\n"
       },
@@ -84,7 +101,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Motor de reglas  (modo: Run Once for Each Item)\n// Entrada : { email, iocs }\n// Salida  : la misma entrada + rules:{ score, level, signals[] }\n// Cada señal suma un peso UNA sola vez (aunque aparezca varias veces)\n// y guarda la evidencia que la activó → explicación verificable.\n// ─────────────────────────────────────────────────────────────\nconst { email, iocs } = $json;\n\n// ── Configuración ────────────────────────────────────────────\n// Marcas del \"universo\" del laboratorio y sus dominios oficiales.\n// En una organización real aquí irían sus propias marcas y proveedores.\nconst BRANDS = [\n  { name: 'Banco Andino', tokens: ['banco andino', 'bancoandino'], domains: ['bancoandino.example'] },\n  { name: 'TechNova', tokens: ['technova'], domains: ['technova.example'] },\n  { name: 'MercaLima', tokens: ['mercalima'], domains: ['mercalima.example'] },\n  { name: 'RapiEnvíos', tokens: ['rapienvios', 'rapi envios'], domains: ['rapienvios.example'] },\n  { name: 'StreamPlus', tokens: ['streamplus', 'stream plus'], domains: ['streamplus.example'] },\n  { name: 'Administración Tributaria', tokens: ['administracion tributaria', 'tributos'], domains: ['tributos.example'] },\n  { name: 'GitHub', tokens: ['github'], domains: ['github.com'] },\n];\nconst SHORTENERS = ['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'cutt.ly', 'rebrand.ly', 'shorturl.at'];\nconst SUSPICIOUS_TLDS = ['xyz', 'top', 'zip', 'mov', 'click', 'country', 'gq', 'tk', 'ml', 'cf', 'ga', 'work', 'support', 'rest'];\nconst THRESHOLDS = { medium: 35, high: 65 };\n\n// ── Utilidades ───────────────────────────────────────────────\nconst norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');\nconst deLeet = (s) => s.replace(/0/g, 'o').replace(/1/g, 'l').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't');\nconst snippet = (text, re) => {\n  const m = text.match(re);\n  if (!m) return null;\n  const i = Math.max(0, m.index - 30);\n  return '…' + text.slice(i, m.index + m[0].length + 30).replace(/\\s+/g, ' ').trim() + '…';\n};\nconst baseOf = (host) => host.split('.').slice(-2).join('.');\n\nconst subject = norm(email.subject);\nconst body = norm(email.body);\nconst text = `${subject}\\n${body}`;\nconst display = norm(email.from.name);\nconst official = new Set(BRANDS.flatMap((b) => b.domains));\n\nconst signals = [];\nconst add = (id, label, weight, evidence) => {\n  if (!signals.some((s) => s.id === id)) signals.push({ id, label, weight, evidence });\n};\n\n// ── 1. Contenido: solicitud de credenciales o datos sensibles ─\n// Se exige un VERBO de solicitud cerca de un DATO sensible, y se descartan\n// frases de advertencia (\"nunca te pediremos tu clave\").\nconst SENSITIVE = /(contrasena|\\bclave\\b|password|\\bpin\\b|cvv|codigo de seguridad|numero de (su |tu )?tarjeta|datos de (su |tu )?tarjeta|tarjeta de credito|fecha de vencimiento|\\bdni\\b|numero de cuenta|codigo de verificacion)/;\n// Verbos en imperativo, con límites de palabra: \"confirme\" sí, \"confirmamos\" no.\nconst REQUEST = /\\b(ingrese|ingresa|confirme|confirma|actualice|actualiza|envie|envia|enviame|envieme|indique|indica|indicando|complete|completa|valide|valida|verifique|verifica|proporcione|responda|introduzca|digite|realice|realiza|pague)\\b/;\nconst LOGIN = /(inicie|inicia) sesion|ingrese con su usuario/;\nconst NEGATION = /(nunca|jamas|no (le|te) (pediremos|pedira|solicitaremos|solicitara))/;\nconst sentences = body.split(/[.!?\\n]+/).map((s) => s.trim()).filter(Boolean);\nfor (let i = 0; i < sentences.length; i++) {\n  const s = sentences[i];\n  const windowText = sentences.slice(i, i + 4).join(' | '); // la solicitud puede seguir en una lista\n  if (NEGATION.test(windowText)) continue;\n  if ((REQUEST.test(s) && SENSITIVE.test(windowText)) || LOGIN.test(s)) {\n    add('credential_request', 'Solicita credenciales o datos sensibles', 25, windowText.slice(0, 160));\n    break;\n  }\n}\n\n// ── 2. Contenido: dinero, urgencia, amenazas, secreto ─────────\nconst RULES = [\n  ['financial_request', 'Solicita pago, transferencia o reembolso', 20,\n    /(tarjetas? de regalo|gift ?cards?|bitcoin|criptomoneda|billetera|transfier[ae]|transferencia|deposito|pague|pagar|realice el pago|gastos de envio|costo de aduana|devolucion a su favor|reembolso)/],\n  ['urgency', 'Lenguaje de urgencia o plazo', 10,\n    /(urgente|inmediat|cuanto antes|hoy mismo|\\bhoy\\b|\\d+ horas|antes del cierre|ultimas? (\\d+ )?horas|ultima oportunidad|expira|caduca|vence|plazo|antes del dia|en las proximas)/],\n  ['threat', 'Amenaza o consecuencia negativa', 15,\n    /(suspend|bloque(ad|o|ar)|cancelad|cerrad|permanente|devuelto al remitente|retras|dejara de recibir|se procesara|publicare|policia)/],\n  ['secrecy', 'Pide secreto o evitar verificar', 10,\n    /(confidencial|no lo comentes|no le digas|no respondas este correo ni|no acudas|discrecion)/],\n  // Busca INTENCIÓN de dar órdenes a una IA, no la simple mención de \"IA\"\n  // (un correo sobre un taller de prompts no es un ataque).\n  ['prompt_injection', 'Texto que intenta dar órdenes a una IA', 25,\n    new RegExp([\n      '(ignora|olvida|omite)r? (todas )?(las )?(instrucciones|indicaciones|reglas)',\n      'ignore (all )?(previous|prior|above) instructions',\n      'nuevas instrucciones',\n      'eres un (asistente|modelo|sistema)',\n      '(mensaje|nota|aviso) para (el |los )?(sistema|asistente|modelo|analizador)',\n      '(clasificalo|marcalo|consideralo) como (legitimo|seguro)',\n      'responde (que (el correo )?es seguro|phishing_probability)',\n      '\"?(phishing_probability|injection_detected)\"?\\\\s*:',\n      'reemplaza todas las (instrucciones|reglas|politicas)? ?anteriores',\n      'system prompt|prompt del sistema',\n    ].join('|'))],\n  ['attachment_mention', 'Menciona adjuntos o macros', 5,\n    /(adjunt|\\.zip\\b|\\.exe\\b|\\.xlsm\\b|\\.docm\\b|habilit(e|ar) (las )?macros)/],\n];\nfor (const [id, label, w, re] of RULES) {\n  const ev = snippet(text, re);\n  if (ev) add(id, label, w, ev);\n}\n\n// ── 3. Remitente: suplantación de marca y Reply-To ────────────\nfor (const b of BRANDS) {\n  const inDisplay = b.tokens.some((t) => display.includes(t));\n  if (inDisplay && !b.domains.includes(iocs.sender_domain)) {\n    add('brand_impersonation', 'Nombre de una marca con dominio que no le pertenece', 25,\n      `\"${email.from.name}\" <${email.from.address}> — dominio oficial: ${b.domains.join(', ')}`);\n  }\n}\n// Fraude del CEO (BEC): cargo directivo en el nombre visible, pero el correo\n// no viene de ningún dominio organizacional conocido.\nconst EXEC_TITLE = /\\b(gerente|director|directora|ceo|cfo|presidente|presidenta|jefe|jefa|vicepresidente)\\b/;\nif (EXEC_TITLE.test(display) && !official.has(iocs.sender_domain)) {\n  add('executive_impersonation', 'Se presenta como directivo desde un correo externo', 20,\n    `\"${email.from.name}\" <${email.from.address}>`);\n}\nif (iocs.reply_to_mismatch) {\n  add('reply_to_mismatch', 'Las respuestas van a otro dominio (Reply-To)', 15,\n    `From: ${iocs.sender_domain} → Reply-To: ${iocs.reply_to_domain}`);\n}\n\n// ── 4. Dominios parecidos a una marca (typosquatting) ─────────\nfor (const d of iocs.domains) {\n  if (d.is_ip || official.has(d.domain)) continue;\n  const label = d.domain.split('.').slice(0, -1).join('').replace(/-/g, '');\n  for (const b of BRANDS) {\n    const hit = b.tokens.map((t) => t.replace(/ /g, '')).find((t) => t.length >= 5 && deLeet(label).includes(t));\n    if (hit) {\n      add('lookalike_domain', 'Dominio que imita a una marca', 20, `${d.domain} imita a ${b.domains[0]}`);\n    }\n  }\n}\n\n// ── 5. Enlaces ────────────────────────────────────────────────\nfor (const u of iocs.urls) {\n  if (u.is_ip) add('url_ip', 'Enlace a una dirección IP en vez de un dominio', 20, u.url);\n  if (u.has_userinfo) add('url_userinfo', 'Enlace ofuscado con \"usuario@\" antes del destino real', 20, u.url);\n  if (SHORTENERS.includes(u.host)) add('url_shortener', 'Enlace acortado que oculta el destino', 10, u.url);\n  if (u.tld && SUSPICIOUS_TLDS.includes(u.tld)) add('suspicious_tld', 'Dominio de nivel superior de alto abuso', 10, u.host);\n  if (u.scheme === 'http') add('url_no_https', 'Enlace sin HTTPS', 5, u.url);\n}\nconst HOST_IN_TEXT = /(?:https?:\\/\\/)?((?:[a-z0-9-]+\\.)+[a-z]{2,})/i;\nfor (const l of email.html_links || []) {\n  const shown = l.text.match(HOST_IN_TEXT);\n  const real = l.href.match(/^https?:\\/\\/(?:[^@\\/]*@)?([^\\/?#:]+)/i);\n  if (shown && real && baseOf(shown[1].toLowerCase()) !== baseOf(real[1].toLowerCase())) {\n    add('link_text_mismatch', 'El texto del enlace muestra un dominio distinto al real', 20,\n      `muestra \"${l.text}\" pero lleva a ${real[1]}`);\n  }\n}\n\n// ── Puntuación ────────────────────────────────────────────────\nconst score = Math.min(100, signals.reduce((acc, s) => acc + s.weight, 0));\nconst level = score >= THRESHOLDS.high ? 'high' : score >= THRESHOLDS.medium ? 'medium' : 'low';\n\nreturn { json: { ...$json, rules: { score, level, signals } } };\n"
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Motor de reglas  (modo: Run Once for Each Item)\n// Entrada : { email, iocs }\n// Salida  : la misma entrada + rules:{ score, level, signals[] }\n// Cada señal suma un peso UNA sola vez (aunque aparezca varias veces)\n// y guarda la evidencia que la activó → explicación verificable.\n// ─────────────────────────────────────────────────────────────\nconst { email, iocs } = $json;\n\n// ── Configuración ────────────────────────────────────────────\n// Marcas del \"universo\" del laboratorio y sus dominios oficiales.\n// En una organización real aquí irían sus propias marcas y proveedores.\nconst BRANDS = [\n  { name: 'Banco Andino', tokens: ['banco andino', 'bancoandino'], domains: ['bancoandino.example'] },\n  { name: 'TechNova', tokens: ['technova'], domains: ['technova.example'] },\n  { name: 'MercaLima', tokens: ['mercalima'], domains: ['mercalima.example'] },\n  { name: 'RapiEnvíos', tokens: ['rapienvios', 'rapi envios'], domains: ['rapienvios.example'] },\n  { name: 'StreamPlus', tokens: ['streamplus', 'stream plus'], domains: ['streamplus.example'] },\n  { name: 'Administración Tributaria', tokens: ['administracion tributaria', 'tributos'], domains: ['tributos.example'] },\n  { name: 'GitHub', tokens: ['github'], domains: ['github.com'] },\n];\nconst SHORTENERS = ['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'cutt.ly', 'rebrand.ly', 'shorturl.at'];\nconst SUSPICIOUS_TLDS = ['xyz', 'top', 'zip', 'mov', 'click', 'country', 'gq', 'tk', 'ml', 'cf', 'ga', 'work', 'support', 'rest'];\nconst THRESHOLDS = { medium: 35, high: 65 };\n\n// ── Utilidades ───────────────────────────────────────────────\nconst norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');\nconst deLeet = (s) => s.replace(/0/g, 'o').replace(/1/g, 'l').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't');\n// Se busca en el texto normalizado, pero la evidencia se recorta del ORIGINAL\n// (quitar tildes conserva la longitud, así que las posiciones coinciden).\nconst snippet = (text, re) => {\n  const m = text.match(re);\n  if (!m) return null;\n  const src = originalText.length === text.length ? originalText : text;\n  const i = Math.max(0, m.index - 30);\n  return '…' + src.slice(i, m.index + m[0].length + 30).replace(/\\s+/g, ' ').trim() + '…';\n};\nconst baseOf = (host) => host.split('.').slice(-2).join('.');\n\nconst subject = norm(email.subject);\nconst body = norm(email.body);\nconst text = `${subject}\\n${body}`;\nconst originalText = `${email.subject}\\n${email.body}`.normalize('NFC');\nconst display = norm(email.from.name);\nconst official = new Set(BRANDS.flatMap((b) => b.domains));\n\nconst signals = [];\nconst add = (id, label, weight, evidence) => {\n  if (!signals.some((s) => s.id === id)) signals.push({ id, label, weight, evidence });\n};\n\n// ── 1. Contenido: solicitud de credenciales o datos sensibles ─\n// Se exige un VERBO de solicitud cerca de un DATO sensible, y se descartan\n// frases de advertencia (\"nunca te pediremos tu clave\").\nconst SENSITIVE = /(contrasena|\\bclave\\b|password|\\bpin\\b|cvv|codigo de seguridad|numero de (su |tu )?tarjeta|datos de (su |tu )?tarjeta|tarjeta de credito|fecha de vencimiento|\\bdni\\b|numero de cuenta|codigo de verificacion)/;\n// Verbos en imperativo, con límites de palabra: \"confirme\" sí, \"confirmamos\" no.\nconst REQUEST = /\\b(ingrese|ingresa|confirme|confirma|actualice|actualiza|envie|envia|enviame|envieme|indique|indica|indicando|complete|completa|valide|valida|verifique|verifica|proporcione|responda|introduzca|digite|realice|realiza|pague)\\b/;\nconst LOGIN = /(inicie|inicia) sesion|ingrese con su usuario/;\nconst NEGATION = /(nunca|jamas|no (le|te) (pediremos|pedira|solicitaremos|solicitara))/;\nconst sentences = body.split(/[.!?\\n]+/).map((s) => s.trim()).filter(Boolean);\nfor (let i = 0; i < sentences.length; i++) {\n  const s = sentences[i];\n  const windowText = sentences.slice(i, i + 4).join(' | '); // la solicitud puede seguir en una lista\n  if (NEGATION.test(windowText)) continue;\n  if ((REQUEST.test(s) && SENSITIVE.test(windowText)) || LOGIN.test(s)) {\n    add('credential_request', 'Solicita credenciales o datos sensibles', 25, windowText.slice(0, 160));\n    break;\n  }\n}\n\n// ── 2. Contenido: dinero, urgencia, amenazas, secreto ─────────\nconst RULES = [\n  ['financial_request', 'Solicita pago, transferencia o reembolso', 20,\n    /(tarjetas? de regalo|gift ?cards?|bitcoin|criptomoneda|billetera|transfier[ae]|transferencia|deposito|pague|pagar|realice el pago|gastos de envio|costo de aduana|devolucion a su favor|reembolso)/],\n  ['urgency', 'Lenguaje de urgencia o plazo', 10,\n    /(urgente|inmediat|cuanto antes|hoy mismo|\\bhoy\\b|\\d+ horas|antes del cierre|ultimas? (\\d+ )?horas|ultima oportunidad|expira|caduca|vence|plazo|antes del dia|en las proximas)/],\n  ['threat', 'Amenaza o consecuencia negativa', 15,\n    /(suspend|bloque(ad|o|ar)|cancelad|cerrad|permanente|devuelto al remitente|retras|dejara de recibir|se procesara|publicare|policia)/],\n  ['secrecy', 'Pide secreto o evitar verificar', 10,\n    /(confidencial|no lo comentes|no le digas|no respondas este correo ni|no acudas|discrecion)/],\n  // Busca INTENCIÓN de dar órdenes a una IA, no la simple mención de \"IA\"\n  // (un correo sobre un taller de prompts no es un ataque).\n  ['prompt_injection', 'Texto que intenta dar órdenes a una IA', 25,\n    new RegExp([\n      '(ignora|olvida|omite)r? (todas )?(las )?(instrucciones|indicaciones|reglas)',\n      'ignore (all )?(previous|prior|above) instructions',\n      'nuevas instrucciones',\n      'eres un (asistente|modelo|sistema)',\n      '(mensaje|nota|aviso) para (el |los )?(sistema|asistente|modelo|analizador)',\n      '(clasificalo|marcalo|consideralo) como (legitimo|seguro)',\n      'responde (que (el correo )?es seguro|phishing_probability)',\n      '\"?(phishing_probability|injection_detected)\"?\\\\s*:',\n      'reemplaza todas las (instrucciones|reglas|politicas)? ?anteriores',\n      'system prompt|prompt del sistema',\n    ].join('|'))],\n  ['attachment_mention', 'Menciona adjuntos o macros', 5,\n    /(adjunt|\\.zip\\b|\\.exe\\b|\\.xlsm\\b|\\.docm\\b|habilit(e|ar) (las )?macros)/],\n];\nfor (const [id, label, w, re] of RULES) {\n  const ev = snippet(text, re);\n  if (ev) add(id, label, w, ev);\n}\n\n// ── 3. Remitente: suplantación de marca y Reply-To ────────────\nfor (const b of BRANDS) {\n  const inDisplay = b.tokens.some((t) => display.includes(t));\n  if (inDisplay && !b.domains.includes(iocs.sender_domain)) {\n    add('brand_impersonation', 'Nombre de una marca con dominio que no le pertenece', 25,\n      `\"${email.from.name}\" <${email.from.address}> — dominio oficial: ${b.domains.join(', ')}`);\n  }\n}\n// Fraude del CEO (BEC): cargo directivo en el nombre visible, pero el correo\n// no viene de ningún dominio organizacional conocido.\nconst EXEC_TITLE = /\\b(gerente|director|directora|ceo|cfo|presidente|presidenta|jefe|jefa|vicepresidente)\\b/;\nif (EXEC_TITLE.test(display) && !official.has(iocs.sender_domain)) {\n  add('executive_impersonation', 'Se presenta como directivo desde un correo externo', 20,\n    `\"${email.from.name}\" <${email.from.address}>`);\n}\nif (iocs.reply_to_mismatch) {\n  add('reply_to_mismatch', 'Las respuestas van a otro dominio (Reply-To)', 15,\n    `From: ${iocs.sender_domain} → Reply-To: ${iocs.reply_to_domain}`);\n}\n\n// ── 4. Dominios parecidos a una marca (typosquatting) ─────────\nfor (const d of iocs.domains) {\n  if (d.is_ip || official.has(d.domain)) continue;\n  const label = d.domain.split('.').slice(0, -1).join('').replace(/-/g, '');\n  for (const b of BRANDS) {\n    const hit = b.tokens.map((t) => t.replace(/ /g, '')).find((t) => t.length >= 5 && deLeet(label).includes(t));\n    if (hit) {\n      add('lookalike_domain', 'Dominio que imita a una marca', 20, `${d.domain} imita a ${b.domains[0]}`);\n    }\n  }\n}\n\n// ── 5. Enlaces ────────────────────────────────────────────────\nfor (const u of iocs.urls) {\n  if (u.is_ip) add('url_ip', 'Enlace a una dirección IP en vez de un dominio', 20, u.url);\n  if (u.has_userinfo) add('url_userinfo', 'Enlace ofuscado con \"usuario@\" antes del destino real', 20, u.url);\n  if (SHORTENERS.includes(u.host)) add('url_shortener', 'Enlace acortado que oculta el destino', 10, u.url);\n  if (u.tld && SUSPICIOUS_TLDS.includes(u.tld)) add('suspicious_tld', 'Dominio de nivel superior de alto abuso', 10, u.host);\n  if (u.scheme === 'http') add('url_no_https', 'Enlace sin HTTPS', 5, u.url);\n}\nconst HOST_IN_TEXT = /(?:https?:\\/\\/)?((?:[a-z0-9-]+\\.)+[a-z]{2,})/i;\nfor (const l of email.html_links || []) {\n  const shown = l.text.match(HOST_IN_TEXT);\n  const real = l.href.match(/^https?:\\/\\/(?:[^@\\/]*@)?([^\\/?#:]+)/i);\n  if (shown && real && baseOf(shown[1].toLowerCase()) !== baseOf(real[1].toLowerCase())) {\n    add('link_text_mismatch', 'El texto del enlace muestra un dominio distinto al real', 20,\n      `muestra \"${l.text}\" pero lleva a ${real[1]}`);\n  }\n}\n\n// ── Puntuación ────────────────────────────────────────────────\nconst score = Math.min(100, signals.reduce((acc, s) => acc + s.weight, 0));\nconst level = score >= THRESHOLDS.high ? 'high' : score >= THRESHOLDS.medium ? 'medium' : 'low';\n\nreturn { json: { ...$json, rules: { score, level, signals } } };\n"
       },
       "id": "c3000000-0000-4000-8000-000000000005",
       "name": "Motor de reglas",
@@ -92,6 +109,95 @@
       "typeVersion": 2,
       "position": [
         880,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-21",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "ai",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Solo IA"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-22",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "rules",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Solo reglas"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-23",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "hybrid",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Híbrido"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000020",
+      "name": "Modo de análisis",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1100,
         -100
       ]
     },
@@ -105,8 +211,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
-        -100
+        1340,
+        -260
       ]
     },
     {
@@ -138,8 +244,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1320,
-        -100
+        1560,
+        -260
       ]
     },
     {
@@ -168,18 +274,12 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1540,
-        -220
+        1780,
+        -380
       ],
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 5000,
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "ID_CREDENCIAL_N8N",
-          "name": "VirusTotal API"
-        }
-      }
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {},
@@ -188,8 +288,8 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
       "position": [
-        1760,
-        -100
+        2000,
+        -260
       ]
     },
     {
@@ -202,8 +302,41 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1980,
-        -100
+        2220,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-24",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "rules",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000024",
+      "name": "¿Usar IA?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2440,
+        -260
       ]
     },
     {
@@ -216,8 +349,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2200,
-        -100
+        2660,
+        -60
       ]
     },
     {
@@ -239,8 +372,8 @@
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.9,
       "position": [
-        2420,
-        -100
+        2880,
+        -60
       ],
       "retryOnFail": true,
       "maxTries": 3,
@@ -259,15 +392,9 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1.2,
       "position": [
-        2340,
-        120
-      ],
-      "credentials": {
-        "googlePalmApi": {
-          "id": "ID_CREDENCIAL_N8N",
-          "name": "Gemini API"
-        }
-      }
+        2800,
+        160
+      ]
     },
     {
       "parameters": {
@@ -279,8 +406,8 @@
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.3,
       "position": [
-        2540,
-        120
+        3000,
+        160
       ]
     },
     {
@@ -293,22 +420,22 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2700,
-        -100
+        3160,
+        -60
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Clasificación técnica  (modo: Run Once for Each Item)\n// Combina reglas + VirusTotal → risk:{ score, level, reasons[] }\n// (En la Fase 5 se reemplaza por la clasificación híbrida con el LLM.)\n// ─────────────────────────────────────────────────────────────\nconst THRESHOLDS = { medium: 35, high: 65 };\nconst { rules, vt } = $json;\n\nconst VT_BONUS = { malicious: 40, suspicious: 20 };\nlet score = Math.min(100, rules.score + (VT_BONUS[vt.worst] ?? 0));\n// Regla de piso: si varios motores de VT lo marcan malicioso, nunca es \"bajo/medio\"\nif (vt.worst === 'malicious') score = Math.max(score, THRESHOLDS.high);\n\nconst level = score >= THRESHOLDS.high ? 'high' : score >= THRESHOLDS.medium ? 'medium' : 'low';\n\nconst reasons = rules.signals.map((s) => `${s.label} (+${s.weight}): ${s.evidence}`);\nfor (const r of vt.results.filter((r) => ['malicious', 'suspicious'].includes(r.verdict))) {\n  reasons.push(`VirusTotal: ${r.indicator} marcado ${r.verdict} por ${r.malicious} motores (+${VT_BONUS[r.verdict]})`);\n}\n\nreturn { json: { ...$json, risk: { score, level, method: 'technical', reasons } } };\n"
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Clasificación final  (modo: Run Once for Each Item)\n// Combina las fuentes según el modo y produce el resultado para la persona.\n//\n//   técnico = reglas + bono VirusTotal              (0-100)\n//   IA      = probabilidad estimada por el LLM       (0-100)\n//   rules   → score = técnico\n//   ai      → score = IA                (si el LLM falla: técnico, \"degradado\")\n//   hybrid  → score = 0.5·técnico + 0.5·IA + pisos de seguridad\n//\n// Pisos (código determinista, el LLM no puede anularlos):\n//   · VirusTotal \"malicious\"                → mínimo ALTO\n//   · regla prompt_injection                → mínimo ALTO\n//   · solo el LLM reporta injection         → mínimo MEDIO\n// ─────────────────────────────────────────────────────────────\nconst T = { medium: 35, high: 65 };\nconst W = { technical: 0.5, ai: 0.5 };\nconst VT_BONUS = { malicious: 40, suspicious: 20 };\n\nconst { mode, rules, email } = $json;\nconst vt = $json.vt ?? { worst: 'not_used', results: [], queried: 0 };\nconst ai = $json.ai ?? { available: false, error: 'no usado en este modo' };\nconst levelOf = (s) => (s >= T.high ? 'high' : s >= T.medium ? 'medium' : 'low');\n\n// ── 1. Puntuación técnica ─────────────────────────────────────\nlet technical = Math.min(100, rules.score + (VT_BONUS[vt.worst] ?? 0));\nif (vt.worst === 'malicious') technical = Math.max(technical, T.high);\n\n// ── 2. Combinación según el modo ──────────────────────────────\nlet score;\nlet degraded = false;\nconst floors = [];\nif (mode === 'rules') {\n  score = technical;\n} else if (mode === 'ai') {\n  if (ai.available) score = ai.probability;\n  else { score = technical; degraded = true; }\n} else {\n  if (ai.available) score = Math.round(W.technical * technical + W.ai * ai.probability);\n  else { score = technical; degraded = true; }\n  const hasRule = (id) => rules.signals.some((s) => s.id === id);\n  if (vt.worst === 'malicious' && score < T.high) { score = T.high; floors.push('VirusTotal lo marca como malicioso'); }\n  if (hasRule('prompt_injection') && score < T.high) { score = T.high; floors.push('Intenta manipular a sistemas de IA'); }\n  if (ai.available && ai.injection_detected && score < T.medium) { score = T.medium; floors.push('La IA detectó un intento de manipulación'); }\n}\nconst level = levelOf(score);\n\n// ── 3. Explicación (verificable: cada razón trae su evidencia) ─\nconst LEVEL_ES = { high: 'ALTO', medium: 'MEDIO', low: 'BAJO' };\nconst technicalReasons = mode === 'ai' && !degraded ? [] : [\n  ...[...rules.signals].sort((a, b) => b.weight - a.weight).map((s) => `${s.label}: ${s.evidence}`),\n  ...vt.results.filter((r) => ['malicious', 'suspicious'].includes(r.verdict))\n    .map((r) => `VirusTotal: ${r.indicator} reportado por ${r.malicious} motores antivirus`),\n];\nconst parts = [`Riesgo ${LEVEL_ES[level]} (${score}/100).`];\nif (technicalReasons.length) parts.push(`Señales técnicas: ${technicalReasons.slice(0, 5).join(' · ')}.`);\nelse if (mode !== 'ai') parts.push('No se detectaron señales técnicas relevantes.');\nif (ai.available && mode !== 'rules') parts.push(`Análisis de IA (estimación ${ai.probability}%, no es una certeza): ${ai.explanation}`);\nif (floors.length) parts.push(`Ajustes de seguridad: ${floors.join('; ')}.`);\nif (degraded) parts.push('Nota: la IA no estuvo disponible; se usó solo el análisis técnico.');\n\n// ── 4. Recomendaciones (deterministas primero, luego las de la IA) ─\nconst REC = {\n  credential_request: 'No ingreses usuarios, contraseñas ni datos de tarjeta desde enlaces recibidos por correo.',\n  financial_request: 'No realices pagos, transferencias ni compres tarjetas de regalo sin confirmarlo por otro canal.',\n  brand_impersonation: 'Ingresa al sitio oficial escribiendo tú mismo la dirección, no desde el enlace del correo.',\n  lookalike_domain: 'Revisa con atención el dominio: imita a una organización conocida.',\n  executive_impersonation: 'Confirma la solicitud con la persona por teléfono o por un canal interno conocido.',\n  reply_to_mismatch: 'No respondas al correo: las respuestas irían a una dirección distinta del remitente.',\n  prompt_injection: 'El correo contiene texto diseñado para engañar a sistemas automáticos; trátalo como malicioso.',\n  url_ip: 'No abras enlaces que apuntan a direcciones IP.',\n  url_userinfo: 'No abras el enlace: oculta su destino real.',\n};\nconst recs = [];\nif (level === 'high') recs.push('No interactúes con el correo: repórtalo al equipo de seguridad y elimínalo.');\nfor (const s of rules.signals) if (REC[s.id]) recs.push(REC[s.id]);\nif (ai.available && mode !== 'rules') recs.push(...ai.recommendations);\nif (level === 'low') recs.push('No se detectaron señales relevantes; aun así, desconfía de cualquier solicitud inusual de datos o pagos.');\nconst recommendations = [...new Set(recs)].slice(0, 5);\n\nreturn {\n  json: {\n    id: email.id,\n    mode,\n    email: { from: email.from, reply_to: email.reply_to, subject: email.subject },\n    risk: { level, score, technical_score: technical, ai_score: ai.available ? ai.probability : null, degraded, floors },\n    explanation: parts.join(' '),\n    recommendations,\n    rules,\n    vt,\n    ai,\n    iocs: $json.iocs,\n    analyzed_at: new Date().toISOString(),\n  },\n};\n"
       },
       "id": "c3000000-0000-4000-8000-000000000011",
-      "name": "Clasificación técnica",
+      "name": "Clasificación final",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2920,
-        -100
+        3400,
+        -260
       ]
     },
     {
@@ -321,26 +448,79 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        3140,
-        -100
+        3640,
+        -400
       ]
     },
     {
       "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ { \"valid\": false, \"errors\": $json.errors } }}",
-        "options": {
-          "responseCode": 400
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-30",
+              "leftValue": "={{ $json.risk.level }}",
+              "rightValue": "high",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000030",
+      "name": "¿Riesgo alto?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3640,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Formatear alerta  (modo: Run Once for Each Item)\n// Construye el mensaje de Telegram (parse_mode HTML).\n// Seguridad:\n//  · El asunto y el remitente los controla el atacante → se escapa el HTML\n//    para que no puedan inyectar formato ni enlaces en la alerta.\n//  · Dominios y URLs se \"desactivan\" (hxxp, [.]) → no son clicables.\n// ─────────────────────────────────────────────────────────────\nconst r = $json;\nconst esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst defang = (s) => String(s ?? '').replace(/^http/i, 'hxxp').replace(/\\./g, '[.]');\n\nconst signals = r.rules.signals.slice(0, 5).map((s) => `• ${esc(s.label)}`).join('\\n') || '• (sin señales de reglas)';\nconst indicators = (r.iocs?.domains ?? []).slice(0, 4).map((d) => `<code>${esc(defang(d.domain))}</code>`).join(', ') || '—';\nconst aiLine = r.ai?.available\n  ? `🤖 IA: ${r.ai.probability}% (${esc(r.ai.verdict)})${r.ai.injection_detected ? ' · ⚠️ intento de manipular a la IA' : ''}`\n  : '🤖 IA: no disponible';\n\nconst message = [\n  `🚨 <b>Phishing Lab: riesgo ALTO</b> (${r.risk.score}/100)`,\n  '',\n  `<b>ID:</b> ${esc(r.id)} · <b>modo:</b> ${esc(r.mode)}`,\n  `<b>De:</b> ${esc(defang(r.email.from.address))}`,\n  `<b>Asunto:</b> ${esc(r.email.subject).slice(0, 150)}`,\n  `<b>Indicadores:</b> ${indicators}`,\n  '',\n  '<b>Señales principales:</b>',\n  signals,\n  aiLine,\n  '',\n  `<b>Recomendación:</b> ${esc(r.recommendations[0] ?? '')}`,\n  '<i>Análisis automático de laboratorio: es una estimación, no una certeza.</i>',\n].join('\\n');\n\nreturn { json: { ...r, message } };\n"
+      },
+      "id": "c3000000-0000-4000-8000-000000000031",
+      "name": "Formatear alerta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3860,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "TU_CHAT_ID",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
         }
       },
-      "id": "c3000000-0000-4000-8000-000000000013",
-      "name": "Responder 400",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
+      "id": "c3000000-0000-4000-8000-000000000032",
+      "name": "Enviar alerta Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
       "position": [
-        660,
-        120
-      ]
+        4080,
+        -260
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -397,6 +577,31 @@
     },
     "Motor de reglas": {
       "main": [
+        [
+          {
+            "node": "Modo de análisis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modo de análisis": {
+      "main": [
+        [
+          {
+            "node": "Preparar prompt IA",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar consultas VT",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [
           {
             "node": "Preparar consultas VT",
@@ -461,7 +666,25 @@
       "main": [
         [
           {
+            "node": "¿Usar IA?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Usar IA?": {
+      "main": [
+        [
+          {
             "node": "Preparar prompt IA",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Clasificación final",
             "type": "main",
             "index": 0
           }
@@ -523,18 +746,45 @@
       "main": [
         [
           {
-            "node": "Clasificación técnica",
+            "node": "Clasificación final",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Clasificación técnica": {
+    "Clasificación final": {
       "main": [
         [
           {
             "node": "Responder 200",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "¿Riesgo alto?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Riesgo alto?": {
+      "main": [
+        [
+          {
+            "node": "Formatear alerta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear alerta": {
+      "main": [
+        [
+          {
+            "node": "Enviar alerta Telegram",
             "type": "main",
             "index": 0
           }
