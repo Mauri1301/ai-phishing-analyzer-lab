@@ -1,0 +1,55 @@
+{
+  "id": "PhLab99ErrTest0",
+  "name": "99 - Prueba de errores",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "test-error",
+        "options": {}
+      },
+      "id": "e9900000-0000-4000-8000-000000000001",
+      "name": "Webhook /test-error",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "e9900000-0000-4000-8000-0000000000aa"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Falla a propósito para probar el Error Workflow\nthrow new Error('Error de prueba intencional del laboratorio');"
+      },
+      "id": "e9900000-0000-4000-8000-000000000002",
+      "name": "Fallar a propósito",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook /test-error": {
+      "main": [
+        [
+          {
+            "node": "Fallar a propósito",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "PhLab04ErrorNt0"
+  },
+  "pinData": {},
+  "active": false
+}

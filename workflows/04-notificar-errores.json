@@ -1,0 +1,82 @@
+{
+  "id": "PhLab04ErrorNt0",
+  "name": "04 - Notificar errores",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d4000000-0000-4000-8000-000000000001",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ─────────────────────────────────────────────────────────────\n// Formatear error  (modo: Run Once for Each Item)\n// Entrada (Error Trigger): { execution:{ id, url, error:{message}, lastNodeExecuted, mode }, workflow:{ id, name } }\n// No se incluye el contenido del correo: solo datos técnicos del fallo.\n// ─────────────────────────────────────────────────────────────\nconst esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst ex = $json.execution ?? {};\nconst wf = $json.workflow ?? {};\n\nconst message = [\n  '⚠️ <b>Phishing Lab: falló una ejecución</b>',\n  '',\n  `<b>Workflow:</b> ${esc(wf.name)}`,\n  `<b>Nodo:</b> ${esc(ex.lastNodeExecuted ?? 'desconocido')}`,\n  `<b>Error:</b> ${esc(ex.error?.message ?? 'sin mensaje').slice(0, 300)}`,\n  `<b>Ejecución:</b> ${esc(ex.id ?? '-')} (${esc(ex.mode ?? '-')})`,\n  ex.url ? `<b>Ver:</b> ${esc(ex.url)}` : '',\n].filter(Boolean).join('\\n');\n\nreturn { json: { message } };\n"
+      },
+      "id": "d4000000-0000-4000-8000-000000000002",
+      "name": "Formatear error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "TU_CHAT_ID",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "d4000000-0000-4000-8000-000000000003",
+      "name": "Avisar por Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Formatear error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear error": {
+      "main": [
+        [
+          {
+            "node": "Avisar por Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "active": false
+}

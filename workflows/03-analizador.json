@@ -861,7 +861,8 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "errorWorkflow": "PhLab04ErrorNt0"
   },
   "pinData": {},
   "active": false
